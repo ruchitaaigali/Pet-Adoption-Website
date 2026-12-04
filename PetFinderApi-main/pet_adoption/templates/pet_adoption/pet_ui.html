@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PetFinder UI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+</head>
+<body>
+<div class="container mt-4">
+  <h1 class="mb-3">PetFinder UI</h1>
+
+  <!-- Auth Section -->
+  <div id="authSection" class="mb-4">
+    <div class="row">
+      <div class="col-md-6">
+        <h3>Login</h3>
+        <form id="loginForm" class="card card-body">
+          <div class="mb-2">
+            <label class="form-label">Username</label>
+            <input class="form-control" name="username" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control" name="password" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Login</button>
+        </form>
+      </div>
+      <div class="col-md-6">
+        <h3>Register</h3>
+        <form id="registerForm" class="card card-body">
+          <div class="mb-2">
+            <label class="form-label">Username</label>
+            <input class="form-control" name="username" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control" name="email" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control" name="password" required />
+          </div>
+          <button type="submit" class="btn btn-success">Register</button>
+        </form>
+      </div>
+    </div>
+    <div id="authStatus" class="mt-2"></div>
+  </div>
+
+  <!-- User Info -->
+  <div id="userInfo" class="d-none mb-3">
+    <div class="alert alert-success">
+      Logged in as <span id="userName"></span>
+      <button id="logoutBtn" class="btn btn-sm btn-outline-danger ms-2">Logout</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-lg-8">
+      <h2>Available Pets</h2>
+      <div id="petList" class="row g-3"></div>
+    </div>
+
+    <div class="col-lg-4">
+      <h2 id="formTitle">Add a Pet</h2>
+      <form id="petForm" class="card card-body">
+        <input type="hidden" id="petId" name="petId" />
+        <div class="mb-2">
+          <label class="form-label">Name</label>
+          <input class="form-control" name="name" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Species</label>
+          <input class="form-control" name="species" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Breed</label>
+          <input class="form-control" name="breed" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Age</label>
+          <input type="number" class="form-control" name="age" min="0" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Gender</label>
+          <select class="form-select" name="gender" required>
+            <option value="">Choose...</option>
+            <option value="M">Male</option>
+            <option value="F">Female</option>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Image URL</label>
+          <input type="url" class="form-control" name="image" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Size</label>
+          <input class="form-control" name="size" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Color</label>
+          <input class="form-control" name="color" required />
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Description</label>
+          <textarea class="form-control" name="description" rows="3" required></textarea>
+        </div>
+        <button type="submit" id="submitBtn" class="btn btn-success">Create Pet</button>
+        <button type="button" id="cancelBtn" class="btn btn-secondary ms-2 d-none">Cancel</button>
+      </form>
+
+      <div class="mt-3">
+        <small id="authNote">
+          For authenticated actions use JWT token. Create key via <code>/api/token/</code>.
+          Open browser console to view messages.
+        </small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const petApi = '/api/pets/';
+const tokenApi = '/api/token/';
+const petList = document.getElementById('petList');
+const form = document.getElementById('petForm');
+const loginForm = document.getElementById('loginForm');
+const registerForm = document.getElementById('registerForm');
+const authSection = document.getElementById('authSection');
+const userInfo = document.getElementById('userInfo');
+const userName = document.getElementById('userName');
+const logoutBtn = document.getElementById('logoutBtn');
+const authStatus = document.getElementById('authStatus');
+const formTitle = document.getElementById('formTitle');
+const submitBtn = document.getElementById('submitBtn');
+const cancelBtn = document.getElementById('cancelBtn');
+const authNote = document.getElementById('authNote');
+
+let currentUser = null;
+
+function getToken() {
+  return localStorage.getItem('pets_jwt');
+}
+
+function saveToken(token, user) {
+  localStorage.setItem('pets_jwt', token);
+  currentUser = user;
+  updateUI();
+}
+
+function clearToken() {
+  localStorage.removeItem('pets_jwt');
+  currentUser = null;
+  updateUI();
+}
+
+function updateUI() {
+  const token = getToken();
+  if (token && currentUser) {
+    authSection.classList.add('d-none');
+    userInfo.classList.remove('d-none');
+    userName.textContent = currentUser.username;
+    authNote.textContent = 'You are logged in. You can now create, edit, and delete your pets.';
+  } else {
+    authSection.classList.remove('d-none');
+    userInfo.classList.add('d-none');
+    authNote.textContent = 'Please login or register to create and manage pets.';
+  }
+  loadPets();
+  resetForm();
+}
+
+function resetForm() {
+  form.reset();
+  document.getElementById('petId').value = '';
+  formTitle.textContent = 'Add a Pet';
+  submitBtn.textContent = 'Create Pet';
+  cancelBtn.classList.add('d-none');
+}
+
+async function loadPets() {
+  petList.innerHTML = '<p>Loading pets...</p>';
+  try {
+    const res = await fetch(petApi);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const pets = await res.json();
+    if (pets.length === 0) {
+      petList.innerHTML = '<p>No pets yet.</p>';
+      return;
+    }
+    petList.innerHTML = pets.map(p => {
+      const canEdit = currentUser && (currentUser.is_staff || p.user === currentUser.id);
+      return `
+        <div class="col-md-6">
+          <div class="card h-100">
+            <img src="${p.image}" class="card-img-top" alt="${p.name}" onerror="this.src='https://via.placeholder.com/300x200?text=No+Image'" />
+            <div class="card-body">
+              <h5>${p.name} <small>(${p.species})</small></h5>
+              <p>${p.description.substring(0, 100)}...</p>
+              <div class="d-flex gap-2">
+                <a href="/app/pets/${p.id}/" class="btn btn-primary btn-sm">Details</a>
+                ${canEdit ? `<button class="btn btn-warning btn-sm" onclick="editPet('${p.id}')">Edit</button>` : ''}
+                ${canEdit ? `<button class="btn btn-danger btn-sm" onclick="deletePet('${p.id}', '${p.name}')">Delete</button>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  } catch (err) {
+    petList.innerHTML = `<p class="text-danger">Failed to load pets: ${err.message}</p>`;
+  }
+}
+
+async function editPet(id) {
+  try {
+    const res = await fetch(`${petApi}${id}/`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const pet = await res.json();
+
+    // Populate form
+    Object.keys(pet).forEach(key => {
+      const input = form.elements[key];
+      if (input) input.value = pet[key];
+    });
+    document.getElementById('petId').value = id;
+    formTitle.textContent = 'Edit Pet';
+    submitBtn.textContent = 'Update Pet';
+    cancelBtn.classList.remove('d-none');
+    form.scrollIntoView();
+  } catch (err) {
+    alert(`Failed to load pet: ${err.message}`);
+  }
+}
+
+async function deletePet(id, name) {
+  if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+  try {
+    const token = getToken();
+    const res = await fetch(`${petApi}${id}/`, {
+      method: 'DELETE',
+      headers: token ? { 'Authorization': `JWT ${token}` } : {}
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    loadPets();
+    alert('Pet deleted successfully');
+  } catch (err) {
+    alert(`Delete failed: ${err.message}`);
+  }
+}
+
+loginForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(loginForm).entries());
+  try {
+    const res = await fetch(tokenApi, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error(`Login failed: HTTP ${res.status}`);
+    const tokenData = await res.json();
+    saveToken(tokenData.access, { username: data.username, id: tokenData.user_id });
+    authStatus.innerHTML = '<div class="alert alert-success">Login successful!</div>';
+    setTimeout(() => authStatus.innerHTML = '', 3000);
+  } catch (err) {
+    authStatus.innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+  }
+});
+
+registerForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(registerForm).entries());
+  try {
+    const res = await fetch('/api/user/register/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error(`Registration failed: HTTP ${res.status}`);
+    authStatus.innerHTML = '<div class="alert alert-success">Registration successful! Please login.</div>';
+    registerForm.reset();
+    setTimeout(() => authStatus.innerHTML = '', 3000);
+  } catch (err) {
+    authStatus.innerHTML = `<div class="alert alert-danger">${err.message}</div>`;
+  }
+});
+
+logoutBtn.addEventListener('click', () => {
+  clearToken();
+  authStatus.innerHTML = '<div class="alert alert-info">Logged out successfully.</div>';
+  setTimeout(() => authStatus.innerHTML = '', 3000);
+});
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(form).entries());
+  data.age = Number(data.age);
+  const petId = document.getElementById('petId').value;
+  const isEdit = !!petId;
+
+  const options = {
+    method: isEdit ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  };
+
+  const token = getToken();
+  if (token) options.headers['Authorization'] = `JWT ${token}`;
+
+  try {
+    const url = isEdit ? `${petApi}${petId}/` : petApi;
+    const res = await fetch(url, options);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || errData.non_field_errors?.[0] || `HTTP ${res.status}`);
+    }
+    resetForm();
+    loadPets();
+    alert(isEdit ? 'Pet updated successfully' : 'Pet created successfully');
+  } catch (err) {
+    alert(`${isEdit ? 'Update' : 'Create'} failed: ${err.message}`);
+  }
+});
+
+cancelBtn.addEventListener('click', resetForm);
+
+// Initialize
+updateUI();
+</script>
+</body>
+</html>
